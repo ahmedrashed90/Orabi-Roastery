@@ -23,7 +23,7 @@ function stockLabel(p,n=p.stock){if(p.kind==='weight')return `${num(n/1000)} ك�
 function retail(p){return p.kind==='weight'?ratio(p.price,p.stock,1000):p.kind==='carton'&&!p.piecePrice?Math.floor(p.stock/p.pack)*p.price:p.stock*(p.kind==='carton'?p.piecePrice:p.price)}
 function qtyLabel(l){return `${num(l.qty)} ${unitName(l.unit)}`}
 function photo(p,cl='img'){const u=safeUrl(p.imageUrl);return u?`<img class="${cl}" src="${u}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="placeholder">${icon('products')}</span>`}
-function brand(){return '<div class="brand"><img src="./assets/logo.webp" alt=""><div><b>محمصات عرابي</b><small>نظام نقاط البيع · V1.3</small></div></div>'}
+function brand(){return '<div class="brand"><img src="./assets/logo.webp" alt=""><div><b>محمصات عرابي</b><small></small></div></div>'}
 function openLocal(){return new Promise((res,rej)=>{const r=indexedDB.open('orabi-pos-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('outbox',{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 function local(store,method,...args){return new Promise((res,rej)=>{if(!localDb)return rej(Error('التخزين المحلي غير متاح'));const t=localDb.transaction(store,method==='get'||method==='getAll'?'readonly':'readwrite'),r=t.objectStore(store)[method](...args);let result;r.onsuccess=()=>result=r.result;t.oncomplete=()=>res(result);t.onerror=()=>rej(t.error||r.error);t.onabort=()=>rej(t.error||Error('لم يتم الحفظ المحلي'));})}
 async function refreshPending(){if(!localDb||!S.user)return;const id=S.user.uid;const all=await local('outbox','getAll');if(S.user?.uid!==id)return;S.pending=all.filter(x=>x.uid===id).sort((a,b)=>a.createdMs-b.createdMs);updateStatus()}
