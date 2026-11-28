@@ -1,8 +1,8 @@
 const BASE = self.registration.scope;
 const PREFIX = 'orabi-shell:' + BASE + ':';
-const CACHE = PREFIX + '1.1.0';
+const CACHE = PREFIX + '1.2.0';
 const sdk = 'https://www.gstatic.com/firebasejs/10.12.0/';
-const SHELL = ['./', './index.html', './app.js', './data.js', './style.css', './manifest.json', './assets/logo.webp', './assets/icon-192.png', './assets/icon-512.png'].map(p=>new URL(p,BASE).href).concat(['app','auth','firestore'].map(x=>sdk+'firebase-'+x+'-compat.js'));
+const SHELL = ['./', './index.html', './app.js?v=1.2.0', './data.js?v=1.2.0', './style.css?v=1.2.0', './manifest.json', './assets/logo.webp', './assets/icon-192.png', './assets/icon-512.png'].map(p=>new URL(p,BASE).href).concat(['app','auth','firestore'].map(x=>sdk+'firebase-'+x+'-compat.js'));
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(SHELL);await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(PREFIX)&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);const url=u.origin+u.pathname;

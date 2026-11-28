@@ -19,5 +19,46 @@ async function submit(d,owner,approve=false){const total=validate(d),rr=ref('rec
 async function postSale(d){const owner=getUser();if(!owner||!d.id.startsWith(owner+'_'))fail('معرف الفاتورة غير صالح','invalid-argument');try{return await submit(d,owner);}catch(e){if(!d.offline||e.code!=='failed-precondition')throw e;const rr=ref('receipts',d.id),rv=ref('reviews',d.id);return db.runTransaction(async t=>{const [rs,vs]=await Promise.all([t.get(rr),t.get(rv)]);if(rs.exists)return {status:'posted',id:d.id,stocks:[]};if(vs.exists)return {status:vs.data().status==='pending'?'review':vs.data().status,id:d.id};const total=validate(d);t.set(rv,{uid:owner,cashier:name(owner),request:d,total,reason:String(e.message).slice(0,250),status:'pending',createdAt:stamp()});return {status:'review',id:d.id,reason:e.message};});}}
 async function reviewSale(d){mustAdmin();const rv=ref('reviews',d.id);if(d.action==='approve'){const r=snap(await get('reviews',d.id));if(!r||r.status!=='pending'||!users[r.uid]||r.request.id!==d.id)fail('المراجعة غير متاحة');return submit(r.request,r.uid,true);}return db.runTransaction(async t=>{const r=snap(await t.get(rv));if(!r||r.status!=='pending')fail('المراجعة غير متاحة');t.update(rv,{status:'rejected',reviewer:getUser(),rejectionReason:d.reason.slice(0,250),reviewedAt:stamp()});return {status:'rejected'};});}
 async function saveSettings(d){mustAdmin();if(![58,80].includes(d.paper))fail('مقاس غير صحيح');await ref('settings','shop').set({paper:d.paper,phone:d.phone.slice(0,60),footer:d.footer.slice(0,200)});return {ok:true};}
-return {saveProduct,moveStock,postSale,reviewSale,saveSettings,costValue};
+
+// An immutable return document is keyed by original receipt + product.
+// A whole invoice return is a single transaction, including each remaining line.
+const returnId=(saleId,productId)=>saleId+'_'+productId;
+async function returnSale(d){
+ const actor=getUser();if(!actor||!users[actor])fail('غير مصرح','permission-denied');
+ const reason=String(d.reason||'').trim();if(!reason||reason.length>250)fail('اكتب سبب المرتجع (حتى 250 حرفًا)','invalid-argument');
+ if(!Array.isArray(d.indices)||!d.indices.length||d.indices.length>9||new Set(d.indices).size!==d.indices.length)fail('اختر بنود المرتجع','invalid-argument');
+ return db.runTransaction(async t=>{
+  const sale=snap(await t.get(ref('receipts',d.saleId)));
+  if(!sale||sale.status!=='posted'||(!isAdmin()&&sale.uid!==actor))fail('الفاتورة غير متاحة','permission-denied');
+  const selected=d.indices.map(i=>({i:integer(i,0,sale.items.length-1),l:sale.items[i]}));
+  const prior=await Promise.all(selected.map(({l})=>t.get(ref('returns',returnId(d.saleId,l.productId)))));
+  // Never pay twice. An ambiguous/retried transaction must be reopened from the server.
+  if(prior.some(r=>r.exists))fail('تم إرجاع بند بالفعل. أعد فتح الفاتورة قبل رد أي مبلغ.','already-exists');
+  const products=await Promise.all(selected.map(({l})=>t.get(ref('catalog',l.productId))));
+  const rows=[],stocks=[];
+  for(let n=0;n<selected.length;n++){
+   const {i,l}=selected[n],p=snap(products[n]);if(!p)fail('الصنف غير موجود؛ راجع الأدمن');
+   const id=returnId(d.saleId,l.productId),stock=integer(p.stock+l.base),stockRev=integer(p.stockRev+1,1,1000000000);
+   rows.push({id,saleId:d.saleId,saleUid:sale.uid,uid:actor,cashier:name(actor),lineIndex:i,productId:l.productId,name:l.name,unit:l.unit,qty:l.qty,base:l.base,total:l.total,costRev:l.costRev,stockRev,reason,createdAt:stamp()});
+   stocks.push({productId:l.productId,stock,stockRev});
+  }
+  for(let i=0;i<rows.length;i++){const {id,...r}=rows[i],x=stocks[i];t.set(ref('returns',id),r);t.update(ref('catalog',x.productId),{stock:x.stock,stockRev:x.stockRev,lastReturnId:id,updatedAt:stamp()});}
+  return {stocks,total:rows.reduce((sum,r)=>sum+r.total,0),count:rows.length};
+ });
+}
+// Cash-count figures are user declarations, never authoritative sales totals.
+// Reports recompute the totals from immutable sales and refunds at the server timestamp.
+async function saveCashCount(d){
+ const actor=getUser();if(!actor||!users[actor]||!d.id.startsWith(actor+'_'))fail('غير مصرح','permission-denied');
+ const opening=integer(d.opening,0,100000000000),actual=integer(d.actual,0,100000000000),note=String(d.note||'').trim().slice(0,250),cr=ref('cashCounts',d.id);
+ await db.runTransaction(async t=>{const old=snap(await t.get(cr));if(old){if(old.uid!==actor||old.opening!==opening||old.actual!==actual||old.note!==note)fail('تم استخدام معرف المطابقة','already-exists');return;}t.set(cr,{uid:actor,cashier:name(actor),opening,actual,note,createdAt:stamp()});});
+ return {id:d.id};
+}
+function cashTotals(sales,returns,actor,day,cutoff=Infinity,opening=0,actual=0){
+ const inPeriod=r=>r.uid===actor&&r.createdAt?.toMillis&&r.createdAt.toMillis()<=cutoff&&dateKey(r.createdAt.toMillis())===day;
+ const sold=sales.filter(inPeriod).reduce((n,r)=>n+r.total,0),refunded=returns.filter(inPeriod).reduce((n,r)=>n+r.total,0),expected=opening+sold-refunded;
+ return {sold,refunded,expected,difference:actual-expected};
+}
+
+return {saveProduct,moveStock,postSale,reviewSale,saveSettings,costValue,returnSale,saveCashCount,cashTotals,returnId};
 };

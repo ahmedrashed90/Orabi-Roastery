@@ -25,3 +25,12 @@ input,select,textarea {min-height:44px;font-size:16px}
 @media(min-width:761px) and (max-height:820px){.topbar{height:64px}.main{padding-top:12px;padding-bottom:12px}.cart{top:76px;gap:10px}.cart-lines{max-height:clamp(80px,calc(100dvh - 380px),350px)}.modal{max-height:96dvh}.modal-content{padding:14px;gap:10px}.touch-pad button{min-height:46px}.product{min-height:150px}.product .img,.product .placeholder{height:76px}.page-head{margin-bottom:12px}}
 @media(max-width:760px){.touch-entry{grid-template-columns:1fr}.touch-form .price-result{grid-template-columns:1fr 1fr}.touch-pad button{min-height:46px}.touch-pad .pad-clear{min-height:42px}.touch-number{min-height:52px;font-size:24px}.modal{max-height:96dvh}.cart{scroll-margin-top:12px}.cart-lines{max-height:45dvh}.topbar{gap:8px}.products{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}}
 }
+/* v1.2: touch-friendly receipt/refund and cash-count controls */
+.pos-tools button,.refund-line button,.modal-content [data-action="own-filter"],.modal-content [data-action="receipt-detail"] { min-height:52px; padding-inline:16px; font-weight:700; }
+.refund-line { flex-wrap:wrap; gap:12px; min-height:70px; }
+.refund-line small { display:inline-block; margin-top:5px; }
+#cashCountForm .touch-number { min-height:54px; }
+#cashCountForm .price-result strong { font-size:clamp(16px,2.2vw,25px); overflow-wrap:anywhere; }
+#cashCountForm .touch-entry { align-items:start; }
+#cashCountForm #cashPad { min-width:0; }
+@media(max-width:700px){.pos-tools{width:100%;}.pos-tools button{flex:1 1 130px;}.refund-line button{flex:1 1 110px;}#cashCountForm .touch-entry{grid-template-columns:1fr;}}
